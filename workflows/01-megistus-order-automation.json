@@ -1,0 +1,163 @@
+{
+  "id": "megistusOrderAuto01",
+  "name": "01 - Automatización de pedidos Megistus (Webhook -> VIP/Estándar)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "megistus-lead",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a1b2c3d4-0001-4000-8000-000000000001",
+      "name": "Webhook Pedido Megistus",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "9f1c2e40-8a11-4b67-9c12-megistus0001"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.body ?? $input.first().json;\nconst customer = String(raw.customerName || raw.name || 'Cliente Web').trim();\nconst email = String(raw.email || 'sin-correo@megistus.es').trim().toLowerCase();\nconst model = String(raw.model || 'Megistus Aero-01').trim();\nconst sizeEu = Number(raw.sizeEu || 42);\nconst quantity = Math.max(1, Number(raw.quantity || 1));\nconst totalEur = Number(raw.totalEur || 0);\nconst isVip = totalEur >= 200 || quantity >= 2;\nconst randomCode = Math.floor(100000 + Math.random() * 900000);\n\nreturn [{\n  json: {\n    ticketId: `AUTO-2026-${randomCode}`,\n    customer,\n    email,\n    model,\n    sizeEu,\n    quantity,\n    totalEur,\n    isVip,\n    receivedAt: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "a1b2c3d4-0001-4000-8000-000000000002",
+      "name": "Normalizar y clasificar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-vip-01",
+              "leftValue": "={{ $json.isVip }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0001-4000-8000-000000000003",
+      "name": "¿Pedido VIP / B2B?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nreturn [{\n  json: {\n    status: 'processed',\n    workflow: '01-megistus-order-automation',\n    ticketId: d.ticketId,\n    tier: 'VIP_B2B',\n    sla: '2h',\n    assignedChannel: '#alertas-vip-megistus',\n    nextAction: 'Asignar gestor de cuenta, preparar envío prioritario 24h y enviar confirmación personalizada.',\n    order: {\n      customer: d.customer,\n      email: d.email,\n      model: d.model,\n      sizeEu: d.sizeEu,\n      quantity: d.quantity,\n      totalEur: d.totalEur\n    },\n    processedAt: d.receivedAt\n  }\n}];"
+      },
+      "id": "a1b2c3d4-0001-4000-8000-000000000004",
+      "name": "Preparar alerta VIP",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [980, 180]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nreturn [{\n  json: {\n    status: 'processed',\n    workflow: '01-megistus-order-automation',\n    ticketId: d.ticketId,\n    tier: 'ESTANDAR',\n    sla: '24h',\n    assignedChannel: '#pedidos-web-estandar',\n    nextAction: 'Registrar pedido en almacén Madrid y enviar correo automático de seguimiento.',\n    order: {\n      customer: d.customer,\n      email: d.email,\n      model: d.model,\n      sizeEu: d.sizeEu,\n      quantity: d.quantity,\n      totalEur: d.totalEur\n    },\n    processedAt: d.receivedAt\n  }\n}];"
+      },
+      "id": "a1b2c3d4-0001-4000-8000-000000000005",
+      "name": "Preparar flujo Estándar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [980, 420]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "a1b2c3d4-0001-4000-8000-000000000006",
+      "name": "Responder al Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1240, 300]
+    }
+  ],
+  "connections": {
+    "Webhook Pedido Megistus": {
+      "main": [
+        [
+          {
+            "node": "Normalizar y clasificar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar y clasificar": {
+      "main": [
+        [
+          {
+            "node": "¿Pedido VIP / B2B?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Pedido VIP / B2B?": {
+      "main": [
+        [
+          {
+            "node": "Preparar alerta VIP",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar flujo Estándar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar alerta VIP": {
+      "main": [
+        [
+          {
+            "node": "Responder al Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar flujo Estándar": {
+      "main": [
+        [
+          {
+            "node": "Responder al Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

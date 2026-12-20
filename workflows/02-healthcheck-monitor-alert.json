@@ -1,0 +1,131 @@
+{
+  "id": "megistusHealthMon02",
+  "name": "02 - Monitorización web Megistus (Schedule 15m + Webhook)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "b1c2d3e4-0002-4000-8000-000000000001",
+      "name": "Cada 15 minutos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 200]
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "health-check",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b1c2d3e4-0002-4000-8000-000000000002",
+      "name": "Webhook Health Check",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 400],
+      "webhookId": "7a2d5f10-4c22-4e88-8b45-megistus0002"
+    },
+    {
+      "parameters": {
+        "url": "https://megistus-kappa.vercel.app/",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "b1c2d3e4-0002-4000-8000-000000000003",
+      "name": "Comprobar Megistus en Vercel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [520, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const resp = $input.first().json;\nconst statusCode = Number(resp.statusCode || 0);\nconst headers = resp.headers || {};\nconst hasCsp = Boolean(headers['content-security-policy']);\nconst hasHsts = Boolean(headers['strict-transport-security']);\nconst hasXfo = Boolean(headers['x-frame-options']);\nconst healthy = statusCode === 200;\n\nreturn [{\n  json: {\n    target: 'https://megistus-kappa.vercel.app/',\n    status: healthy ? 'ONLINE' : 'ALERTA',\n    httpStatus: statusCode,\n    securityHeaders: {\n      contentSecurityPolicy: hasCsp,\n      strictTransportSecurity: hasHsts,\n      xFrameOptions: hasXfo\n    },\n    checkedAt: new Date().toISOString(),\n    workflow: '02-healthcheck-monitor-alert'\n  }\n}];"
+      },
+      "id": "b1c2d3e4-0002-4000-8000-000000000004",
+      "name": "Evaluar estado y cabeceras",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [780, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "b1c2d3e4-0002-4000-8000-000000000005",
+      "name": "Responder informe",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1040, 300]
+    }
+  ],
+  "connections": {
+    "Cada 15 minutos": {
+      "main": [
+        [
+          {
+            "node": "Comprobar Megistus en Vercel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Health Check": {
+      "main": [
+        [
+          {
+            "node": "Comprobar Megistus en Vercel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comprobar Megistus en Vercel": {
+      "main": [
+        [
+          {
+            "node": "Evaluar estado y cabeceras",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluar estado y cabeceras": {
+      "main": [
+        [
+          {
+            "node": "Responder informe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}
